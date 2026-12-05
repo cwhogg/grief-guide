@@ -40,7 +40,7 @@ All eight findings were reproduced against production in a real browser. Root ca
 - Each code block under "Create ... with exactly this content" is the complete file.
 - Commit at the end of every task, with the message given.
 - **Run the tasks in numerical order.** Later tasks build on earlier ones: Task 3 needs Task 2; Tasks 5, 6, 13 and 16 need Task 4; Task 16 also edits the test file Task 5 creates; Tasks 10, 11 and 12 need Tasks 8 and 9, and Task 10 edits lines Task 3 leaves in `src/app/chat/page.tsx`; Task 15 needs Task 14.
-- Every commit type-checks and passes the tests, but two fixes are only complete at a later task: the stage fix (finding 3) needs Task 13, and between Tasks 10 and 13 the old `PATCH` handler still exists on the server with nothing calling it.
+- Every commit type-checks and passes the tests, but some fixes are only complete at a later task. The stage fix (finding 3) needs Task 13. Between Tasks 10 and 12 the pages disagree about where progress lives: the chat page saves to the browser after Task 10, `/tasks` still calls `PATCH` until Task 11, and `/tasks/[id]` until Task 12. After Task 12 nothing calls `PATCH`, and Task 13 removes it. Do not ship a state between Tasks 10 and 13.
 
 ## Prerequisites
 
@@ -59,11 +59,11 @@ The repo has no test runner. Every later task needs one.
 
 **Step 1: Install Vitest**
 
-Run: `npm install -D vitest@^5`
+Run: `npm install -D vitest@5.0.2`
 
-Expected: exits 0 and `vitest` appears under `devDependencies` in `package.json` with a `^5` version.
+Expected: exits 0 and `vitest` appears under `devDependencies` in `package.json`.
 
-Everything in this plan was run against Vitest 5.0.2 on Node 22.12, including the route tests that import `next/server`.
+The version is pinned because everything in this plan was run against Vitest 5.0.2 on Node 22.12, including the route tests that import `next/server`.
 
 **Step 2: Create the config**
 
@@ -650,10 +650,10 @@ function cleanName(value: unknown): string | null {
   const cleaned = value
     .replace(/[^\p{L}\p{M}\s'.-]/gu, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_NAME_LENGTH)
     .trim();
-  return cleaned.length > 0 ? cleaned : null;
+  // Cut by character, not by UTF-16 unit, so a name is never split mid-letter.
+  const capped = Array.from(cleaned).slice(0, MAX_NAME_LENGTH).join("").trim();
+  return capped.length > 0 ? capped : null;
 }
 
 function booleanOrNull(value: unknown): boolean | null {
@@ -1403,6 +1403,10 @@ export type TaskProgressMap = Record<string, TaskProgressEntry>;
 
 export type TaskProgressUpdate = Partial<Pick<Task, "status" | "notes">>;
 
+// Shown by pages that can display an error when a save is refused.
+export const SAVE_FAILED_MESSAGE =
+  "Couldn't save this change in your browser. It will be lost when you leave this page.";
+
 export interface SaveTaskProgressResult {
   // The full progress map including this update.
   progress: TaskProgressMap;
@@ -1493,7 +1497,7 @@ Run: `npx vitest run src/lib/tasks/progress.test.ts`
 
 Expected: PASS — 8 tests.
 
-`saveTaskProgress` returns `saved: false` when the browser refuses the write (storage full or blocked). The update is still returned so the screen can reflect it, and Tasks 11 and 12 show the user a message so the loss is not silent.
+`saveTaskProgress` returns `saved: false` when the browser refuses the write (storage full or blocked). The update is still returned so the screen can reflect it. The two tasks pages (Tasks 11 and 12) show the user `SAVE_FAILED_MESSAGE`; the chat page (Task 10) has no error banner and only logs it.
 
 **Step 5: Commit**
 
@@ -1762,7 +1766,8 @@ Edit 4 of 4 — in `src/app/chat/page.tsx`, find this exact text (it appears onc
 Replace it with:
 
 ```tsx
-    // Persist in this browser so it survives reloads
+    // Persist in this browser so it survives reloads. The chat has no error
+    // banner, so a refused save is only logged (inside saveTaskProgress).
     saveTaskProgress(taskId, { status });
   };
 ```
@@ -1789,11 +1794,11 @@ Part of findings 3 and 4. `/tasks` calls `fetch("/api/tasks")` with no parameter
 No new test: the page delegates to helpers tested in Tasks 8 and 9.
 
 **Files:**
-- Modify: `src/app/tasks/page.tsx` (the import block, `fetchTasks`, `handleTaskUpdate`)
+- Modify: `src/app/tasks/page.tsx` (the import block, the `error` state line, `fetchTasks`, `handleTaskUpdate`, and the JSX just above `<TaskList`)
 
 **Step 1: Apply the edits**
 
-Edit 1 of 3 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
+Edit 1 of 5 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
 
 ```tsx
 import type { Task } from "@/lib/supabase/types";
@@ -1804,10 +1809,23 @@ Replace it with:
 ```tsx
 import type { Task } from "@/lib/supabase/types";
 import { fetchTasksForProfile } from "@/lib/tasks/client";
-import { applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
+import { SAVE_FAILED_MESSAGE, applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
 ```
 
-Edit 2 of 3 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
+Edit 2 of 5 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
+
+```tsx
+  const [error, setError] = useState<string | null>(null);
+```
+
+Replace it with:
+
+```tsx
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+```
+
+Edit 3 of 5 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
 
 ```tsx
   const fetchTasks = useCallback(async () => {
@@ -1840,7 +1858,7 @@ Replace it with:
   }, [profile]);
 ```
 
-Edit 3 of 3 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
+Edit 4 of 5 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
 
 ```tsx
     // Optimistic update
@@ -1883,13 +1901,31 @@ Replace it with:
       notes: updates.notes,
     });
     setTasks((prev) => applyTaskProgress(prev, progress));
-    if (!saved) {
-      setError("Couldn't save this change in your browser. It will be lost when you leave this page.");
-    }
+    setSaveError(saved ? null : SAVE_FAILED_MESSAGE);
   };
 ```
 
-`setError` feeds the red banner this page already renders above the task list.
+Edit 5 of 5 — in `src/app/tasks/page.tsx`, find this exact text (it appears once):
+
+```tsx
+        <TaskList
+          tasks={tasks}
+```
+
+Replace it with:
+
+```tsx
+        {saveError && (
+          <div className="mb-6 p-4 bg-[var(--error)]/10 border border-[var(--error)]/30 rounded-[var(--radius-lg)] text-[var(--error)]">
+            {saveError}
+          </div>
+        )}
+
+        <TaskList
+          tasks={tasks}
+```
+
+A failed save gets its own `saveError` banner, not the page's existing `error` banner. That one has a "Try again" button that re-fetches the list, which would silently drop the unsaved change.
 
 **Step 2: Verify**
 
@@ -1926,7 +1962,7 @@ Replace it with:
 ```tsx
 import type { PaperworkGuide, WizardProgress } from "@/lib/paperwork/types";
 import { fetchTasksForProfile } from "@/lib/tasks/client";
-import { applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
+import { SAVE_FAILED_MESSAGE, applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
 ```
 
 Edit 2 of 6 — in `src/app/tasks/[id]/page.tsx`, find this exact text (it appears once):
@@ -2015,15 +2051,12 @@ Edit 4 of 6 — in `src/app/tasks/[id]/page.tsx`, find this exact text (it appea
 Replace it with:
 
 ```tsx
-  const SAVE_FAILED =
-    "Couldn't save this change in your browser. It will be lost when you leave this page.";
-
   const handleTaskComplete = async () => {
     const { progress, saved } = saveTaskProgress(taskId, { status: "completed" });
     if (!saved) {
       // Stay on the page so the message is seen; leaving would lose the change.
       setTask((prev) => (prev ? applyTaskProgress([prev], progress)[0] : prev));
-      setSaveError(SAVE_FAILED);
+      setSaveError(SAVE_FAILED_MESSAGE);
       return;
     }
     router.push("/tasks");
@@ -2032,7 +2065,7 @@ Replace it with:
   const handleStatusChange = async (status: Task["status"]) => {
     const { progress, saved } = saveTaskProgress(taskId, { status });
     setTask((prev) => (prev ? applyTaskProgress([prev], progress)[0] : prev));
-    setSaveError(saved ? null : SAVE_FAILED);
+    setSaveError(saved ? null : SAVE_FAILED_MESSAGE);
   };
 ```
 
@@ -2069,7 +2102,7 @@ Replace it with:
       )}
 ```
 
-A failed save uses its own `saveError` state, not the existing `error` state: on this page `error` replaces the whole screen with "We couldn't find this task", which would be the wrong message.
+A failed save uses its own `saveError` state, not the existing `error` state: on this page any `error` replaces the whole screen with a card that says "We couldn't find this task. It may have been deleted.", which would be the wrong message.
 
 **Step 2: Verify nothing in the browser still calls the PATCH endpoint**
 
@@ -2855,7 +2888,7 @@ export function parseFuneralHomeSearch(content: string): { hasSearch: boolean; z
 }
 ```
 
-What changed from the old file: the `FuneralHome` and `SearchResult` interfaces; the new `mapsSearchUrl` and `hasListings` constants; the listings block (phone button or "View on Google Maps", no 24/7 badge, "Listings from Google Maps" credit, and the empty-list branch); the reassurance line and "See more on Google Maps" link now render only when there are listings, and the apostrophes in the reassurance line are written as `&apos;` (same text on screen). The loading state, the error state, the "What to say when you call" block, the three action buttons and `parseFuneralHomeSearch` are unchanged.
+What changed from the old file: the `FuneralHome` and `SearchResult` interfaces; the new `mapsSearchUrl` and `hasListings` constants; the listings block (phone button or "View on Google Maps", no 24/7 badge, "Listings from Google Maps" credit, and the empty-list branch); the reassurance line and "See more on Google Maps" link now render only when there are listings, and apostrophes in the reassurance line and in the new empty-list message are written as `&apos;` (same text on screen). The loading state, the error state, the "What to say when you call" block, the three action buttons and `parseFuneralHomeSearch` are unchanged.
 
 **Step 2: Verify**
 
@@ -3141,13 +3174,12 @@ If any step fails, fix the cause in the task that introduced it, re-run that tas
 Until this is done, funeral-home search shows the "Search on Google Maps" button and no listings. That is the safe state, and it is already better than what is live today.
 
 - [ ] In the Google Cloud console, pick or create a project with billing enabled, and enable **Places API (New)**.
+- [ ] Cap the spend before creating a key: open **APIs & Services → Places API (New) → Quotas & System Limits** and lower the per-day limit for Text Search requests to a number you are comfortable paying for (for a demo, a few hundred). Add a budget alert on the project as well.
 - [ ] Create an API key under **APIs & Services → Credentials**. Under "API restrictions", restrict it to **Places API (New)**. Leave "Application restrictions" as None: the key is used from Vercel's servers, which have no fixed address.
 - [ ] Add it to the Vercel project as `GOOGLE_PLACES_API_KEY` for **Production** and **Preview**, marked Sensitive: `https://vercel.com/chris-marleymedicas-projects/grief-guide/settings/environment-variables`.
 - [ ] Redeploy so the new variable takes effect.
 
-- [ ] Cap the spend: in the Google Cloud console open **APIs & Services → Places API (New) → Quotas & System Limits** and lower the per-day limit for Text Search requests to a number you are comfortable paying for (for a demo, a few hundred). Add a budget alert on the project as well.
-
-Cost note: the request asks for `places.nationalPhoneNumber`, which Google bills at the **Text Search Enterprise** rate. Each funeral-home search in the app is one request, and the endpoint is public: anyone who finds it can trigger searches. The daily quota above is the hard limit. When it is reached Google rejects the request and the app shows the "Search on Google Maps" button, the same as when no key is set.
+Cost note: the request asks for `places.nationalPhoneNumber`, which Google bills at the **Text Search Enterprise** rate. Each funeral-home search in the app is one request, and the endpoint is public: anyone who finds it can trigger searches. The daily quota above is the hard limit. It is shared by all visitors: when it is reached, by real use or by one automated client, Google rejects every further request that day and the app shows the "Search on Google Maps" button, the same as when no key is set.
 
 ### 2. Deploy
 
@@ -3177,7 +3209,8 @@ Beyond the eight fixes, these follow from the changes above:
 - **Restart onboarding keeps the previous answers in the stored profile** until the user finishes the wizard again, which overwrites them. Abandoning the wizard part-way leaves the old answers in place but un-onboarded, so the next visit returns to the wizard.
 - **Each chat request now carries the profile object** the browser holds: the onboarding answers, plus the fixed demo id and email and two timestamps. The server keeps only the validated onboarding answers.
 - **The Find Help page pre-selects the parent's state** (Decision 7).
-- **A failed browser save is reported** on the tasks pages (Decision 14). In the chat it is logged to the console only; the chat has no error banner.
+- **A state entered before this ships is now read as the parent's state.** Anyone who already onboarded answered "What state are you in?". Their stored answer is not changed or re-asked; the chat and Find Help will treat it as where the parent lived. If the two differ, **Settings → Restart onboarding** corrects it. Accepted because the app is a demo with no real users yet (Decision 7).
+- **A failed browser save is reported** on the two tasks pages (Decision 14). In the chat it is logged to the console only; the chat has no error banner.
 
 ---
 
@@ -3244,7 +3277,7 @@ The cost is that progress does not follow a user to another device. That is alre
 #### Decision 5: When the lookup is unavailable
 **Chose:** Answer `200` with `funeralHomes: []` and `source: "unavailable"`; the card shows a "Search on Google Maps" button and still shows what to say on the call.
 **Why:** A missing key or a failed request to Google is not something the user can act on, and they are in the middle of an urgent task. This way the code can ship before the API key exists (see Manual Steps), and the worst case is a working link rather than an error box.
-The endpoint is public and each search is a billed Places request. The control is a daily quota set on the Google side (Manual Steps, step 1); hitting it lands in this same "unavailable" state. The route it replaces had the same exposure against the OpenAI key. A per-visitor rate limit would need a shared store or a firewall rule, and is left for when the app has real traffic.
+The endpoint is public and each search is a billed Places request. The control is a daily quota set on the Google side (Manual Steps, step 1); hitting it lands in this same "unavailable" state. The quota is project-wide, so a single automated client can use it up and leave every visitor on the Google Maps link until the next day. That is a degraded but safe state. The route it replaces had the same exposure against the OpenAI key. A per-visitor rate limit would need a shared store or a firewall rule, and is left for when the app has real traffic.
 **Alternatives rejected:**
 - Return an error status: the card already has an error state with the same link, but it also drops the call script and the follow-up buttons.
 - Block the feature until a key exists: leaves the invented listings live in the meantime.
@@ -3258,7 +3291,7 @@ The endpoint is public and each search is a billed Places request. The control i
 
 #### Decision 7: The state question
 **Chose:** Keep the single `profile.state` field and redefine it as the parent's state. Change the question, its help text, the settings label, and the line that tells the model about it.
-**Why:** Probate venue, small-estate limits and estate or inheritance tax follow the state where the parent lived. One field means no migration and no second onboarding question at a moment when the user wants fewer.
+**Why:** Probate venue, small-estate limits and estate or inheritance tax follow the state where the parent lived. One field means no change to the profile's shape and no second onboarding question at a moment when the user wants fewer. It does mean a value stored before this change, which answered "What state are you in?", is now read as the parent's state. Nothing rewrites or re-asks it; "Restart onboarding" lets a user correct it. For a demo with no real users that is accepted rather than adding a re-prompt.
 
 The field has three readers. The guide prompt (changed in Task 16). The Find Help page, `src/app/resources/page.tsx`, which pre-selects its state filter from `profile.state` and lets the user change it. And `src/app/api/resources/route.ts`, in a Supabase branch that does not run in demo mode. After Task 16 the Find Help filter starts on the parent's state. That is the better default for most of its categories (estate attorneys, CPAs, estate sales, donation and junk removal all happen where the estate is) and the wrong one for grief counsellors when the user lives elsewhere; the filter is one tap to change. This is accepted, not fixed.
 **Alternatives rejected:**
@@ -3310,7 +3343,7 @@ The field has three readers. The guide prompt (changed in Task 16). The Find Hel
 - `GOOGLE_PLACES_API_KEY` is documented only in this plan's Manual Steps; the repo has no `.env.example` (and `.gitignore` excludes `.env*`).
 
 #### Decision 14: When the browser refuses to save progress
-**Chose:** `saveTaskProgress` returns `{ progress, saved }`. The tasks list and task detail pages show "Couldn't save this change in your browser. It will be lost when you leave this page." when `saved` is false, and the detail page stays put instead of navigating away. The change still shows on screen.
+**Chose:** `saveTaskProgress` returns `{ progress, saved }`. The tasks list and task detail pages each show their own banner, "Couldn't save this change in your browser. It will be lost when you leave this page.", when `saved` is false, and the detail page stays put instead of navigating away. The change still shows on screen. Neither page reuses its existing `error` state: on the list page that banner's "Try again" re-fetches and would drop the change, and on the detail page it replaces the whole screen. The chat page only logs the failure.
 **Why:** Finding 4 is about progress disappearing without the user knowing. `localStorage` writes can fail (storage full, or blocked in some private modes), and swallowing that would recreate the same problem in a rarer form. The old code surfaced a failed `PATCH` through the same error banner on the tasks page, so this keeps that behaviour.
 **Alternatives rejected:**
 - Fail silently: the user believes a task is recorded as done when it is not.
