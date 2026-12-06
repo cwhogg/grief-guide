@@ -8,17 +8,21 @@ interface FuneralHomeSearchProps {
   onSendMessage?: (message: string) => void;
 }
 
+// Shape returned by POST /api/search/funeral-homes. Listings are real
+// businesses from Google Places; the list is empty when the lookup is
+// unavailable.
 interface FuneralHome {
   name: string;
   address: string;
-  phone: string;
-  available24h: boolean;
+  phone: string | null;
+  mapsUrl: string | null;
 }
 
 interface SearchResult {
   zipCode: string;
   funeralHomes: FuneralHome[];
   callPrompts: string[];
+  source: "google_places" | "unavailable";
 }
 
 export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: FuneralHomeSearchProps) {
@@ -93,6 +97,9 @@ export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: Funera
   // Clean phone number for tel: link
   const cleanPhone = (phone: string) => phone.replace(/[^0-9+]/g, "");
 
+  const mapsSearchUrl = `https://www.google.com/maps/search/funeral+homes+near+${zipCode}`;
+  const hasListings = result.funeralHomes.length > 0;
+
   return (
     <div className="my-3 p-4 bg-white border border-[var(--primary-200)] rounded-[var(--radius-lg)] shadow-sm">
       {/* Header */}
@@ -107,32 +114,52 @@ export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: Funera
       </div>
 
       {/* Funeral Home Listings */}
-      <div className="space-y-3 mb-4">
-        {result.funeralHomes.map((home, i) => (
-          <div key={i} className="p-3 bg-[var(--gray-50)] rounded-[var(--radius-md)] border border-[var(--gray-100)]">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <h4 className="font-medium text-[var(--gray-900)] text-sm">{home.name}</h4>
-                <p className="text-xs text-[var(--gray-500)] mt-0.5">{home.address}</p>
-                {home.available24h && (
-                  <span className="inline-flex items-center gap-1 mt-1 text-xs text-[var(--primary-600)]">
-                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clipRule="evenodd" />
-                    </svg>
-                    24/7
-                  </span>
+      {hasListings ? (
+        <div className="space-y-3 mb-4">
+          {result.funeralHomes.map((home, i) => (
+            <div key={i} className="p-3 bg-[var(--gray-50)] rounded-[var(--radius-md)] border border-[var(--gray-100)]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-medium text-[var(--gray-900)] text-sm">{home.name}</h4>
+                  <p className="text-xs text-[var(--gray-500)] mt-0.5">{home.address}</p>
+                </div>
+                {home.phone ? (
+                  <a
+                    href={`tel:${cleanPhone(home.phone)}`}
+                    className="flex-shrink-0 px-3 py-2 bg-[var(--primary-500)] text-white text-sm font-medium rounded-[var(--radius-md)] hover:bg-[var(--primary-600)] transition-colors"
+                  >
+                    {home.phone}
+                  </a>
+                ) : (
+                  <a
+                    href={home.mapsUrl || mapsSearchUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-shrink-0 px-3 py-2 bg-[var(--gray-100)] text-[var(--gray-700)] text-sm font-medium rounded-[var(--radius-md)] hover:bg-[var(--gray-200)] transition-colors"
+                  >
+                    View on Google Maps
+                  </a>
                 )}
               </div>
-              <a
-                href={`tel:${cleanPhone(home.phone)}`}
-                className="flex-shrink-0 px-3 py-2 bg-[var(--primary-500)] text-white text-sm font-medium rounded-[var(--radius-md)] hover:bg-[var(--primary-600)] transition-colors"
-              >
-                {home.phone}
-              </a>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+          <p className="text-xs text-[var(--gray-500)]">Listings from Google Maps</p>
+        </div>
+      ) : (
+        <div className="mb-4">
+          <p className="text-sm text-[var(--gray-600)] mb-3">
+            I couldn&apos;t pull up listings for {zipCode} just now. Google Maps will show funeral homes near you, with their phone numbers.
+          </p>
+          <a
+            href={mapsSearchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--primary-500)] text-white rounded-[var(--radius-md)] font-medium hover:bg-[var(--primary-600)] transition-colors"
+          >
+            Search on Google Maps
+          </a>
+        </div>
+      )}
 
       {/* What to Say */}
       {result.callPrompts && result.callPrompts.length > 0 && (
@@ -157,9 +184,11 @@ export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: Funera
 
       {/* Reassurance and actions */}
       <div className="mt-4 pt-3 border-t border-[var(--gray-100)]">
-        <p className="text-sm text-[var(--gray-600)] mb-3">
-          Any of these can help. They're used to calls like this—you won't be the first person today.
-        </p>
+        {hasListings && (
+          <p className="text-sm text-[var(--gray-600)] mb-3">
+            Any of these can help. They&apos;re used to calls like this—you won&apos;t be the first person today.
+          </p>
+        )}
 
         {onSendMessage && (
           <div className="flex flex-wrap gap-2 mb-3">
@@ -184,8 +213,9 @@ export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: Funera
           </div>
         )}
 
+        {hasListings && (
         <a
-          href={`https://www.google.com/maps/search/funeral+homes+near+${zipCode}`}
+          href={mapsSearchUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="text-sm text-[var(--primary-600)] hover:text-[var(--primary-700)] flex items-center gap-1"
@@ -195,6 +225,7 @@ export function FuneralHomeSearch({ zipCode, onComplete, onSendMessage }: Funera
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
           </svg>
         </a>
+        )}
       </div>
     </div>
   );
