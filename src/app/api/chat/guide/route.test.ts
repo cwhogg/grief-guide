@@ -59,6 +59,17 @@ describe("POST /api/chat/guide", () => {
     expect(prompt).not.toContain("(id: handle-immediate-arrangements)");
   });
 
+  it("keeps the model practical: no therapist framing in its instructions", async () => {
+    create.mockResolvedValue(fakeCompletionStream(["Okay."]));
+
+    await POST(chatRequest(PATH, { message: "This is a lot to deal with.", profile: hospiceProfile }));
+
+    const prompt = systemPromptFrom(create);
+    expect(prompt).not.toMatch(/emotional support/i);
+    expect(prompt).not.toContain("say 'I need to talk'");
+    expect(prompt).toContain("not a counselor");
+  });
+
   it("streams the model's reply back to the browser", async () => {
     create.mockResolvedValue(fakeCompletionStream(["Let's start ", "with one thing."]));
 

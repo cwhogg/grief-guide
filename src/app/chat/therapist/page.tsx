@@ -11,9 +11,9 @@ import {
 import { useUser } from "@/hooks/useUser";
 
 const CONVERSATION_STARTERS = [
-  "I just need to talk",
   "I'm having a hard day",
-  "I keep thinking about them",
+  "I can't face the tasks today",
+  "I have a question that isn't about tasks",
 ];
 
 export default function TherapistChatPage() {
@@ -42,9 +42,8 @@ export default function TherapistChatPage() {
     if (profile && !initialGreeting) {
       const name = profile.full_name?.split(" ")[0];
       const greetings = [
-        `Hi${name ? ` ${name}` : ""}. How are you doing today—really?`,
-        `Hi${name ? ` ${name}` : ""}. No agenda here. What's on your mind?`,
-        `Hi${name ? ` ${name}` : ""}. How are you holding up?`,
+        `Hi${name ? ` ${name}` : ""}. What's on your mind?`,
+        `Hi${name ? ` ${name}` : ""}. What would you like to talk about?`,
       ];
       const greeting = greetings[Math.floor(Math.random() * greetings.length)];
       setInitialGreeting(greeting);
@@ -171,7 +170,7 @@ export default function TherapistChatPage() {
             </svg>
           </div>
           <p className="text-sm text-[var(--gray-700)]">
-            Sometimes you just need to talk.
+            A place to talk about anything that isn&apos;t on the task list.
           </p>
         </div>
       </div>
@@ -183,9 +182,9 @@ export default function TherapistChatPage() {
           initialGreeting={initialGreeting || undefined}
           onSendMessage={handleSendMessage}
           onMessagesChange={handleMessagesChange}
-          placeholder="What's on your mind..."
-          agentName="Emotional Support"
-          agentDescription="Sometimes you just need to talk"
+          placeholder="Ask or say anything..."
+          agentName="Talk about anything"
+          agentDescription="Away from the task list"
         />
 
         {/* Quick actions - only show when no messages yet or few messages */}

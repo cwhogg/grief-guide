@@ -291,8 +291,8 @@ export function generateContextualActions(content: string, taskId?: string): Mes
   // Emotional content
   if (lowerContent.includes("hard") || lowerContent.includes("difficult") || lowerContent.includes("overwhelm")) {
     actions.push(
-      { label: "I need to keep talking", type: "message", value: "I just need to talk", primary: true },
-      { label: "I'm okay, back to tasks", type: "message", value: "I'm ready to look at practical stuff" }
+      { label: "What's one small step?", type: "message", value: "What's one small thing I can do next?", primary: true },
+      { label: "I need a break", type: "message", value: "I need a break" }
     );
     return actions;
   }

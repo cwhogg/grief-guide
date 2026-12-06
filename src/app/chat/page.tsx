@@ -34,7 +34,7 @@ const PROMPTS = {
     "What should I do first?",
     "I don't know where to start",
     "Tell me what to do next",
-    "I want help with my grief",
+    "What can wait until later?",
   ],
   task: [
     "Walk me through this",
@@ -42,15 +42,17 @@ const PROMPTS = {
     "I'm stuck on something",
     "I need a break",
   ],
+  // Shown while the user is taking a break from tasks. The last one contains
+  // "back to tasks", which detectModeSwitch uses to return to the task flow.
   emotional: [
-    "This is harder than I expected",
-    "I don't know how I'm supposed to feel",
-    "I think I'm ready to get back to practical stuff",
+    "This is a lot to handle",
+    "I'm not ready for tasks today",
+    "I'm ready to get back to tasks",
   ],
   general: [
     "What matters most right now?",
     "Help me with something specific",
-    "I just need to talk",
+    "I have a question",
   ],
   resources: [
     "Find a grief counselor",
@@ -404,8 +406,8 @@ export default function ChatPage() {
       id: crypto.randomUUID(),
       role: "assistant",
       content: newMode === "therapist"
-        ? "I'm here. Take your time."
-        : "Okay, I'm here when you need to talk. Let's look at what's next.",
+        ? "Okay. The tasks can wait. Take whatever time you need."
+        : "Okay. Let's look at what's next.",
       timestamp: new Date(),
       suggestedPrompts: newMode === "therapist" ? PROMPTS.emotional : PROMPTS.task,
     };
@@ -659,7 +661,7 @@ export default function ChatPage() {
       const responseMessage: Message = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: "That's okay. I'm here whenever you need me. You can ask me anything, or just let me know when you're ready to look at what needs to be done.",
+        content: "That's okay. Ask me anything whenever you like, or tell me when you want to look at what needs to be done.",
         timestamp: new Date(),
         suggestedPrompts: PROMPTS.initial,
       };
@@ -693,6 +695,8 @@ export default function ChatPage() {
   const currentPrompts = lastAssistantMessage?.suggestedPrompts || PROMPTS[conversationContext];
 
   const isTherapistMode = mode === "therapist";
+  // Only the greeting so far: starting over would change nothing on screen.
+  const isFreshConversation = messages.length <= 1;
 
   return (
     <div className={`h-screen h-[100dvh] flex flex-col bg-[var(--background)] ${isTherapistMode ? "therapist-mode" : ""}`}>
@@ -714,7 +718,7 @@ export default function ChatPage() {
             <div className="min-w-0">
               <h1 className="font-semibold text-[var(--foreground)] truncate">Grief Guide</h1>
               <p className="text-xs text-[var(--foreground-muted)] truncate">
-                {isTherapistMode ? "Emotional support" : "Here to help"}
+                {isTherapistMode ? "Taking a break" : "Here to help"}
               </p>
             </div>
           </div>
@@ -786,11 +790,22 @@ export default function ChatPage() {
 
                 <div className="border-t border-[var(--gray-100)] my-2" />
 
-                <button onClick={handleStartNewConversation} className="menu-item w-full text-left">
+                <button
+                  onClick={handleStartNewConversation}
+                  disabled={isFreshConversation}
+                  className="menu-item w-full text-left disabled:opacity-60 disabled:cursor-default"
+                >
                   <svg className="w-5 h-5 text-[var(--foreground-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                   </svg>
-                  <span>Start new conversation</span>
+                  <div>
+                    <span>Start new conversation</span>
+                    <p className="text-xs text-[var(--foreground-muted)]">
+                      {isFreshConversation
+                        ? "This conversation is already new"
+                        : "Clears this chat. Your tasks and answers stay."}
+                    </p>
+                  </div>
                 </button>
 
                 <Link href="/settings" className="menu-item text-[var(--foreground-muted)]">
@@ -811,7 +826,7 @@ export default function ChatPage() {
       {isTherapistMode && (
         <div className="bg-gradient-to-r from-[var(--purple-light)]/30 to-[var(--purple-light)]/10 border-b border-[var(--purple-light)] px-5 py-2.5">
           <p className="text-sm text-[var(--purple-main)] text-center font-medium">
-            Sometimes you just need to talk.
+            The tasks can wait. Pick them back up whenever you&apos;re ready.
           </p>
         </div>
       )}
@@ -824,7 +839,7 @@ export default function ChatPage() {
         {showFirstTimeHint && (
           <div className="p-4 bg-[var(--primary-50)] border border-[var(--primary-200)] rounded-[var(--radius-lg)] animate-slide-up">
             <p className="text-sm text-[var(--foreground)] leading-relaxed">
-              You can ask me about what needs to be done, get help with specific tasks, or just talk when things feel heavy. I'm here for all of it.
+              Ask anything here: what to do next, how a task works, or what something means. Your full list is under Tasks at the top.
             </p>
             <button
               onClick={dismissFirstTimeHint}
@@ -923,7 +938,7 @@ export default function ChatPage() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={isTherapistMode ? "Share what's on your mind..." : "Ask me anything..."}
+                placeholder={isTherapistMode ? "Ask or say anything..." : "Ask me anything..."}
                 disabled={isStreaming}
                 rows={1}
                 className={`input resize-none ${

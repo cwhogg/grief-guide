@@ -142,7 +142,7 @@ export default function GuideChatPage() {
             href="/chat/therapist"
             className="text-sm text-[var(--gray-600)] hover:text-[var(--gray-900)] px-3 py-1.5 rounded-[var(--radius-md)] hover:bg-[var(--gray-100)] transition-colors min-h-[36px] flex items-center"
           >
-            Emotional Support
+            Talk about anything
           </Link>
         </div>
       </nav>
@@ -176,7 +176,7 @@ export default function GuideChatPage() {
             href="/chat/therapist"
             className="text-[var(--primary-600)] hover:text-[var(--primary-700)] font-medium"
           >
-            Emotional Support
+            Talk about anything
           </Link>
           <Link
             href="/chat/legal"
