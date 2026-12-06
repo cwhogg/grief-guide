@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
+import { ViewSwitcher } from "@/components/navigation/ViewSwitcher";
 import { ChatTaskCard, parseMessageContent, generateContextualActions, MessageActions, type MessageAction } from "@/components/chat/ChatTaskCard";
 import { FuneralHomeSearch, parseFuneralHomeSearch } from "@/components/chat/FuneralHomeSearch";
 import { ChatInput, parseInputRequest } from "@/components/chat/ChatInput";
@@ -557,6 +558,21 @@ export default function ChatPage() {
     }
   }, [mode, isStreaming, profile, detectModeSwitch, switchMode, generateSuggestedPrompts]);
 
+  // Arriving from the task list's "Walk me through it" link: /chat?task=<id>.
+  const askedFromTaskLink = useRef(false);
+  useEffect(() => {
+    if (askedFromTaskLink.current || !isReady || taskMap.size === 0) return;
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (!taskId) return;
+    askedFromTaskLink.current = true;
+    // Drop the parameter so a reload does not ask again.
+    window.history.replaceState(null, "", "/chat");
+    const task = taskMap.get(taskId);
+    if (task) {
+      handleSendMessage(`Tell me more about "${task.title}"`);
+    }
+  }, [isReady, taskMap, handleSendMessage]);
+
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     handleSendMessage(input);
@@ -682,9 +698,9 @@ export default function ChatPage() {
     <div className={`h-screen h-[100dvh] flex flex-col bg-[var(--background)] ${isTherapistMode ? "therapist-mode" : ""}`}>
       {/* Header */}
       <header className={`bg-white border-b ${isTherapistMode ? "border-[var(--purple-light)]" : "border-[var(--gray-200)]"} px-5 py-3 safe-area-top`}>
-        <div className="flex items-center justify-between max-w-3xl mx-auto">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isTherapistMode ? "bg-[var(--purple-light)]" : "bg-[var(--primary-100)]"}`}>
+        <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${isTherapistMode ? "bg-[var(--purple-light)]" : "bg-[var(--primary-100)]"}`}>
               {isTherapistMode ? (
                 <svg className="w-5 h-5 text-[var(--purple-main)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
@@ -695,13 +711,16 @@ export default function ChatPage() {
                 </svg>
               )}
             </div>
-            <div>
-              <h1 className="font-semibold text-[var(--foreground)]">Grief Guide</h1>
-              <p className="text-xs text-[var(--foreground-muted)]">
+            <div className="min-w-0">
+              <h1 className="font-semibold text-[var(--foreground)] truncate">Grief Guide</h1>
+              <p className="text-xs text-[var(--foreground-muted)] truncate">
                 {isTherapistMode ? "Emotional support" : "Here to help"}
               </p>
             </div>
           </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+          <ViewSwitcher current="chat" />
 
           {/* Menu button */}
           <div className="relative">
@@ -783,6 +802,7 @@ export default function ChatPage() {
                 </Link>
               </div>
             )}
+          </div>
           </div>
         </div>
       </header>
