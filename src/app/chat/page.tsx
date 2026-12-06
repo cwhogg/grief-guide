@@ -181,6 +181,9 @@ export default function ChatPage() {
   const [conversationContext, setConversationContext] = useState<ConversationContext>("initial");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const lastMessageRef = useRef<HTMLDivElement>(null);
+  const streamingRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
   const hasGreeted = useRef(false);
@@ -322,9 +325,37 @@ export default function ChatPage() {
     }
   }, [profile, messages.length]);
 
+  // When a message is added: show an answer from its first line, and follow
+  // the bottom for the user's own message. Scrolling every answer to the very
+  // bottom hides the start of anything taller than the screen.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent]);
+    const last = messages[messages.length - 1];
+    if (!last) return;
+    if (last.role !== "assistant") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const element = lastMessageRef.current;
+    const container = scrollContainerRef.current;
+    if (!element || !container) return;
+    // Only bring the answer up into view. If its first line is already above
+    // the top edge, the reader has scrolled into it: leave them there.
+    if (element.getBoundingClientRect().top > container.getBoundingClientRect().top) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [messages]);
+
+  // While an answer streams in, follow it only until it fills the screen, so
+  // its first lines stay visible.
+  useEffect(() => {
+    if (!streamingContent) return;
+    const container = scrollContainerRef.current;
+    const bubble = streamingRef.current;
+    if (!container || !bubble) return;
+    if (bubble.offsetHeight < container.clientHeight - 48) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [streamingContent]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -765,54 +796,62 @@ export default function ChatPage() {
         </div>
       )}
 
-      {/* First-time guidance hint */}
-      {showFirstTimeHint && (
-        <div className="mx-5 mt-4 max-w-3xl md:mx-auto p-4 bg-[var(--primary-50)] border border-[var(--primary-200)] rounded-[var(--radius-lg)] animate-slide-up">
-          <p className="text-sm text-[var(--foreground)] leading-relaxed">
-            You can ask me about what needs to be done, get help with specific tasks, or just talk when things feel heavy. I'm here for all of it.
-          </p>
-          <button
-            onClick={dismissFirstTimeHint}
-            className="mt-3 text-sm font-medium text-[var(--primary-600)] hover:text-[var(--primary-700)] transition-colors"
-          >
-            Got it
-          </button>
-        </div>
-      )}
-
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-5 py-6">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 py-6">
         <div className="max-w-3xl mx-auto space-y-4">
+        {/* First-time guidance hint. It is the first item in the feed, so it
+            scrolls away with the conversation instead of covering it. */}
+        {showFirstTimeHint && (
+          <div className="p-4 bg-[var(--primary-50)] border border-[var(--primary-200)] rounded-[var(--radius-lg)] animate-slide-up">
+            <p className="text-sm text-[var(--foreground)] leading-relaxed">
+              You can ask me about what needs to be done, get help with specific tasks, or just talk when things feel heavy. I'm here for all of it.
+            </p>
+            <button
+              onClick={dismissFirstTimeHint}
+              className="mt-3 text-sm font-medium text-[var(--primary-600)] hover:text-[var(--primary-700)] transition-colors"
+            >
+              Got it
+            </button>
+          </div>
+        )}
+
         {messages.map((message, index) => (
-          <MessageBubble
+          <div
             key={message.id}
-            message={message}
-            mode={mode}
-            taskMap={taskMap}
-            onTaskStatusChange={handleTaskStatusChange}
-            onTellMeMore={handleTellMeMore}
-            onSendMessage={handleSendMessage}
-            onWalkthroughResponse={handleWalkthroughResponse}
-            isLastMessage={index === messages.length - 1 && !isStreaming}
-          />
+            ref={index === messages.length - 1 ? lastMessageRef : undefined}
+            className="scroll-mt-3"
+          >
+            <MessageBubble
+              message={message}
+              mode={mode}
+              taskMap={taskMap}
+              onTaskStatusChange={handleTaskStatusChange}
+              onTellMeMore={handleTellMeMore}
+              onSendMessage={handleSendMessage}
+              onWalkthroughResponse={handleWalkthroughResponse}
+              isLastMessage={index === messages.length - 1 && !isStreaming}
+            />
+          </div>
         ))}
 
         {/* Streaming message */}
         {isStreaming && streamingContent && (
-          <MessageBubble
-            message={{
-              id: "streaming",
-              role: "assistant",
-              content: streamingContent,
-              timestamp: new Date(),
-            }}
-            mode={mode}
-            taskMap={taskMap}
-            onTaskStatusChange={handleTaskStatusChange}
-            onTellMeMore={handleTellMeMore}
-            onSendMessage={handleSendMessage}
-            isStreaming
-          />
+          <div ref={streamingRef}>
+            <MessageBubble
+              message={{
+                id: "streaming",
+                role: "assistant",
+                content: streamingContent,
+                timestamp: new Date(),
+              }}
+              mode={mode}
+              taskMap={taskMap}
+              onTaskStatusChange={handleTaskStatusChange}
+              onTellMeMore={handleTellMeMore}
+              onSendMessage={handleSendMessage}
+              isStreaming
+            />
+          </div>
         )}
 
         {/* Typing indicator */}
