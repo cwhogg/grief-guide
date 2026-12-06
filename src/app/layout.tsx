@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Grief Guide",
   description:
-    "A friend who knows what comes next. Step-by-step help with the practical matters around losing a parent.",
+    "A clear task list for the practical matters around losing a parent, with help completing each step.",
 };
 
 export default function RootLayout({

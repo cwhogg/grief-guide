@@ -39,10 +39,10 @@ export default function Home() {
             Grief Guide
           </h1>
           <p className="text-xl text-[var(--gray-600)] mb-4 max-w-2xl mx-auto">
-            A friend who knows what comes next.
+            A clear list of what needs to be done, and help doing it.
           </p>
           <p className="text-lg text-[var(--gray-500)] mb-10 max-w-xl mx-auto">
-            When a parent dies, there's so much to figure out. I'm here to help.
+            When a parent dies, there&apos;s a lot to handle while you&apos;re grieving. Grief Guide shows you what to do and helps you get through it, one task at a time.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -65,19 +65,19 @@ export default function Home() {
             </div>
             <h3 className="font-semibold text-[var(--gray-900)] mb-2">Know what to do next</h3>
             <p className="text-[var(--gray-600)] text-sm">
-              Death certificates, notifying people, dealing with banks—I'll walk you through all of it, one step at a time.
+              A task list built for your situation: death certificates, notifying people, dealing with banks. See what matters now and what can wait.
             </p>
           </div>
 
           <div className="card">
-            <div className="w-12 h-12 bg-[var(--purple-light)]/30 rounded-[var(--radius-md)] flex items-center justify-center mb-4">
-              <svg className="w-6 h-6 text-[var(--purple-main)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+            <div className="w-12 h-12 bg-[var(--accent-400)]/10 rounded-[var(--radius-md)] flex items-center justify-center mb-4">
+              <svg className="w-6 h-6 text-[var(--accent-600)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
-            <h3 className="font-semibold text-[var(--gray-900)] mb-2">Someone to talk to</h3>
+            <h3 className="font-semibold text-[var(--gray-900)] mb-2">Get each task done</h3>
             <p className="text-[var(--gray-600)] text-sm">
-              Sometimes you just need to talk. I'm here whenever, no judgment, no agenda.
+              Every task explains why it matters, what you&apos;ll need, and what to say when you call. Check things off as you go.
             </p>
           </div>
 
@@ -89,15 +89,18 @@ export default function Home() {
             </div>
             <h3 className="font-semibold text-[var(--gray-900)] mb-2">Find the right people</h3>
             <p className="text-[var(--gray-600)] text-sm">
-              When you need a lawyer, accountant, or counselor, I'll help you find someone good.
+              When a task needs a lawyer, accountant, or counselor, Grief Guide shows you where to find a good one.
             </p>
           </div>
         </div>
 
-        {/* Reassurance */}
+        {/* Chat, as a supporting feature */}
         <div className="mt-16 text-center">
-          <p className="text-[var(--gray-500)] text-sm">
-            You don't have to figure this out alone.
+          <p className="text-[var(--gray-600)]">
+            Have a question along the way? Ask anything in the chat, anytime.
+          </p>
+          <p className="text-[var(--gray-500)] text-sm mt-2">
+            You don&apos;t have to figure this out alone.
           </p>
         </div>
       </div>
