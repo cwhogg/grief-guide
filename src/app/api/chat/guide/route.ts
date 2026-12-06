@@ -5,47 +5,9 @@ import {
   type GuideAgentContext,
 } from "@/lib/agents/guide";
 import { getTasksForUser } from "@/lib/tasks/loader";
-import type { Profile } from "@/lib/supabase/types";
-import { cookies } from "next/headers";
+import { profileFromRequest } from "@/lib/profile/request-profile";
 
 export const runtime = "nodejs";
-
-async function getProfileFromCookies(): Promise<Profile | null> {
-  try {
-    const cookieStore = await cookies();
-    const profileCookie = cookieStore.get("grief-guide-profile");
-    if (profileCookie?.value) {
-      return JSON.parse(profileCookie.value);
-    }
-  } catch (e) {
-    console.error("Error reading profile cookie:", e);
-  }
-  return null;
-}
-
-// Fallback demo profile
-const DEMO_PROFILE: Profile = {
-  id: "demo-user-123",
-  email: "demo@griefguide.app",
-  full_name: "Demo User",
-  avatar_url: null,
-  onboarding_completed: true,
-  grief_stage: "immediate",
-  user_role: "executor",
-  state: "California",
-  deceased_name: "Mom",
-  deceased_had_spouse: false,
-  knows_will_status: "yes",
-  knows_trust_status: "no",
-  knows_property_status: "yes",
-  knows_accounts_status: "yes",
-  knows_insurance_status: "unknown",
-  has_surviving_parent: false,
-  number_of_siblings: 1,
-  check_in_frequency: "weekly",
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
 
 export async function POST(request: Request) {
   try {
@@ -60,8 +22,9 @@ export async function POST(request: Request) {
       });
     }
 
-    // Get profile from cookies or use demo
-    const profile = (await getProfileFromCookies()) || DEMO_PROFILE;
+    // The browser sends the onboarding profile with every message. Anything
+    // missing or invalid falls back to a profile that assumes nothing.
+    const profile = profileFromRequest(body.profile);
 
     // Get tasks for this user
     const tasks = getTasksForUser({
