@@ -6,33 +6,9 @@ import {
   analyzeSentiment,
   type TherapistAgentContext,
 } from "@/lib/agents/therapist";
-import type { Profile } from "@/lib/supabase/types";
+import { profileFromRequest } from "@/lib/profile/request-profile";
 
 export const runtime = "nodejs";
-
-// Demo mode profile
-const DEMO_PROFILE: Profile = {
-  id: "demo-user-123",
-  email: "demo@griefguide.app",
-  full_name: "Demo User",
-  avatar_url: null,
-  onboarding_completed: true,
-  grief_stage: "immediate",
-  user_role: "executor",
-  state: "California",
-  deceased_name: "Mom",
-  deceased_had_spouse: false,
-  knows_will_status: "yes",
-  knows_trust_status: "no",
-  knows_property_status: "yes",
-  knows_accounts_status: "yes",
-  knows_insurance_status: "unknown",
-  has_surviving_parent: false,
-  number_of_siblings: 1,
-  check_in_frequency: "weekly",
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
 
 export async function POST(request: Request) {
   try {
@@ -56,9 +32,9 @@ export async function POST(request: Request) {
     // Analyze sentiment from conversation history
     const sentiment = analyzeSentiment(history);
 
-    // Build context for the agent (using demo profile)
+    // Build context for the agent from the profile the browser sent
     const context: TherapistAgentContext = {
-      profile: DEMO_PROFILE,
+      profile: profileFromRequest(body.profile),
       conversationHistory: history,
       recentSentiment: sentiment,
     };
