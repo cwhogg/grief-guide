@@ -10,6 +10,8 @@ import { ChatInput, parseInputRequest } from "@/components/chat/ChatInput";
 import { PhoneButton, CallScriptCard, InteractiveChecklist, parseTaskFlowContent } from "@/components/chat/TaskFlowComponents";
 import type { Task, TaskStatus } from "@/lib/supabase/types";
 import { STORAGE_KEYS } from "@/lib/storage/local";
+import { fetchTasksForProfile } from "@/lib/tasks/client";
+import { saveTaskProgress } from "@/lib/tasks/progress";
 
 // Types
 interface Message {
@@ -60,7 +62,7 @@ const FIRST_VISIT_KEY = STORAGE_KEYS.chatVisited;
 const CHAT_STORAGE_KEY = STORAGE_KEYS.chatState;
 const CACHE_VERSION_KEY = STORAGE_KEYS.cacheVersion;
 // Increment this when task structure changes to force cache clear
-const CURRENT_CACHE_VERSION = "14";
+const CURRENT_CACHE_VERSION = "15";
 
 // Parse suggested prompts from message content
 // Format: [prompts:Prompt 1|Prompt 2|Prompt 3]
@@ -247,24 +249,9 @@ export default function ChatPage() {
 
   const fetchTasks = async () => {
     try {
-      const params = new URLSearchParams();
-      if (profile?.grief_stage) params.append("grief_stage", profile.grief_stage);
-      if (profile?.user_role) params.append("user_role", profile.user_role);
-      if (profile?.state) params.append("state", profile.state);
-      if (profile?.knows_will_status) params.append("knows_will", profile.knows_will_status);
-      if (profile?.knows_trust_status) params.append("knows_trust", profile.knows_trust_status);
-      if (profile?.knows_property_status) params.append("knows_property", profile.knows_property_status);
-      if (profile?.knows_accounts_status) params.append("knows_accounts", profile.knows_accounts_status);
-      if (profile?.knows_insurance_status) params.append("knows_insurance", profile.knows_insurance_status);
-
-      const response = await fetch(`/api/tasks?${params}`);
-      if (response.ok) {
-        const data = await response.json();
-        setTasks(data.tasks || []);
-        const map = new Map<string, Task>();
-        (data.tasks || []).forEach((task: Task) => map.set(task.id, task));
-        setTaskMap(map);
-      }
+      const loadedTasks = await fetchTasksForProfile(profile);
+      setTasks(loadedTasks);
+      setTaskMap(new Map(loadedTasks.map((task) => [task.id, task])));
     } catch (error) {
       console.error("Failed to fetch tasks:", error);
     }
@@ -282,16 +269,9 @@ export default function ChatPage() {
       return newMap;
     });
 
-    // Persist to API
-    try {
-      await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, status }),
-      });
-    } catch (error) {
-      console.error("Failed to update task status:", error);
-    }
+    // Persist in this browser so it survives reloads. The chat has no error
+    // banner, so a refused save is only logged (inside saveTaskProgress).
+    saveTaskProgress(taskId, { status });
   };
 
   const handleTellMeMore = (task: Task) => {
