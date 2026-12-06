@@ -11,7 +11,7 @@
 
 **Architecture:** The app runs in demo mode with no accounts, and already keeps the profile and the conversation in the browser's `localStorage`. This plan finishes that model instead of adding a backend: the browser sends its profile with each chat request (validated on the server before it reaches the model's prompt), task progress moves from a shared in-memory `Map` on the server into `localStorage`, and "Log out" clears every key the app writes. The tasks API becomes a stateless function of the user's situation and reuses the loader the chat route already uses. Funeral-home listings come from the Google Places API, and the route returns an empty list rather than anything generated when that lookup is unavailable.
 
-**Tech Stack:** Next.js 16.1.1 (App Router), React 19, TypeScript 5, zustand 5, OpenAI SDK 6, Vitest (added in Task 1), Google Places API (New) Text Search.
+**Tech Stack:** Next.js 16.1.1 (App Router), React 19, TypeScript 5, zustand 5, OpenAI SDK 6, Vitest 4 (added in Task 1), Google Places API (New) Text Search.
 
 ---
 
@@ -59,11 +59,11 @@ The repo has no test runner. Every later task needs one.
 
 **Step 1: Install Vitest**
 
-Run: `npm install -D vitest@5.0.2`
+Run: `npx --yes npm@11 install -D vitest@4.1.9 --package-lock-only && npm ci`
 
 Expected: exits 0 and `vitest` appears under `devDependencies` in `package.json`.
 
-The version is pinned because everything in this plan was run against Vitest 5.0.2 on Node 22.12, including the route tests that import `next/server`.
+> EXECUTION NOTE (2026-12-05): this step originally said `npm install -D vitest@5.0.2`. That failed during execution. Vitest 5 requires `@types/node` 22 or newer and this project pins `^20`; the installed npm 10.9.0 also crashes ("Cannot read properties of null (reading 'edgesOut')") instead of reporting the conflict. Vitest 4.1.9 accepts `@types/node` 20, so it was used instead, with npm 11 resolving the lockfile and the local npm installing from it. All 54 tests pass under 4.1.9.
 
 **Step 2: Create the config**
 
