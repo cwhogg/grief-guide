@@ -708,7 +708,9 @@ function buildSituationContext(profile: Profile): string {
   }
 
   if (profile.state) {
-    parts.push(`**State:** ${profile.state} (estate laws vary by state)`);
+    parts.push(
+      `**State where their parent ${isAnticipating ? "lives" : "lived"}:** ${profile.state} (probate and estate rules follow this state, not the state the user lives in)`
+    );
   }
 
   // Parent info using new knowledge status fields

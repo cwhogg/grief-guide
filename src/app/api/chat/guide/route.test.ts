@@ -40,7 +40,7 @@ describe("POST /api/chat/guide", () => {
     expect(response.status).toBe(200);
     const prompt = systemPromptFrom(create);
     expect(prompt).toContain("**Their parent's name:** Walter");
-    expect(prompt).toContain("Texas");
+    expect(prompt).toContain("**State where their parent lives:** Texas");
     expect(prompt).toContain("Parent is still alive (anticipating death)");
     expect(prompt).not.toContain("Mom");
     expect(prompt).not.toContain("California");

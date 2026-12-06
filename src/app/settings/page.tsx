@@ -79,7 +79,7 @@ export default function SettingsPage() {
             )}
             {profile?.state && (
               <div className="flex justify-between">
-                <span className="text-[var(--gray-500)]">State</span>
+                <span className="text-[var(--gray-500)]">Parent&apos;s state</span>
                 <span className="text-[var(--gray-900)]">{profile.state}</span>
               </div>
             )}

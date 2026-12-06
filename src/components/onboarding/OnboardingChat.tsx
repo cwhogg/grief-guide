@@ -320,7 +320,9 @@ export function OnboardingChat() {
 
                 <div>
                   <label className="block text-sm font-medium text-[var(--gray-700)] mb-2">
-                    What state are you in?
+                    {griefStage === "anticipating"
+                      ? "What state does your parent live in?"
+                      : "What state did your parent live in?"}
                   </label>
                   <select
                     value={state}
@@ -332,7 +334,7 @@ export function OnboardingChat() {
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
-                  <p className="text-xs text-[var(--gray-500)] mt-2">Laws vary by state, so this helps us give better guidance.</p>
+                  <p className="text-xs text-[var(--gray-500)] mt-2">Estate rules follow your parent&apos;s home state, not yours, so this helps us give better guidance.</p>
                 </div>
               </div>
 
