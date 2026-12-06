@@ -4,10 +4,11 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
+import { clearChatData } from "@/lib/storage/local";
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { profile, isLoading, initialize, signOut } = useUser();
+  const { profile, isLoading, initialize, signOut, updateProfile } = useUser();
 
   useEffect(() => {
     initialize();
@@ -25,7 +26,10 @@ export default function SettingsPage() {
   };
 
   const handleRestartOnboarding = async () => {
-    await signOut();
+    // Keep task progress, but drop the old conversation so the new greeting
+    // and suggestions match the updated answers.
+    clearChatData();
+    await updateProfile({ onboarding_completed: false });
     router.push("/onboarding");
   };
 

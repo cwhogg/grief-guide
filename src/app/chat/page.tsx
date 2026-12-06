@@ -9,6 +9,7 @@ import { FuneralHomeSearch, parseFuneralHomeSearch } from "@/components/chat/Fun
 import { ChatInput, parseInputRequest } from "@/components/chat/ChatInput";
 import { PhoneButton, CallScriptCard, InteractiveChecklist, parseTaskFlowContent } from "@/components/chat/TaskFlowComponents";
 import type { Task, TaskStatus } from "@/lib/supabase/types";
+import { STORAGE_KEYS } from "@/lib/storage/local";
 
 // Types
 interface Message {
@@ -55,9 +56,9 @@ const PROMPTS = {
   ],
 };
 
-const FIRST_VISIT_KEY = "grief-guide-chat-visited";
-const CHAT_STORAGE_KEY = "grief-guide-chat-state";
-const CACHE_VERSION_KEY = "grief-guide-cache-version";
+const FIRST_VISIT_KEY = STORAGE_KEYS.chatVisited;
+const CHAT_STORAGE_KEY = STORAGE_KEYS.chatState;
+const CACHE_VERSION_KEY = STORAGE_KEYS.cacheVersion;
 // Increment this when task structure changes to force cache clear
 const CURRENT_CACHE_VERSION = "14";
 

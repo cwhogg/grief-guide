@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Profile } from "@/lib/supabase/types";
+import { clearAllUserData } from "@/lib/storage/local";
 
 // Demo mode - no auth required
 const DEMO_MODE = true;
@@ -99,6 +100,9 @@ export const useUser = create<UserState>()(
 
       signOut: async () => {
         if (DEMO_MODE) {
+          // "Log out" promises to clear the user's data: remove the saved
+          // conversation, task progress, checklists and paperwork drafts.
+          clearAllUserData();
           set({
             profile: {
               id: DEMO_USER.id,
