@@ -7,21 +7,19 @@ import { useUser } from "@/hooks/useUser";
 
 export default function Home() {
   const router = useRouter();
-  const { user, profile, isLoading, initialize } = useUser();
+  const { profile, isLoading, initialize } = useUser();
 
   useEffect(() => {
     initialize();
   }, [initialize]);
 
+  // Returning visitors go straight to their chat. Everyone else sees the
+  // landing page and chooses "Get Started" themselves.
   useEffect(() => {
-    if (!isLoading && user) {
-      if (profile?.onboarding_completed) {
-        router.push("/chat");
-      } else {
-        router.push("/onboarding");
-      }
+    if (!isLoading && profile?.onboarding_completed) {
+      router.push("/chat");
     }
-  }, [isLoading, user, profile, router]);
+  }, [isLoading, profile, router]);
 
   if (isLoading) {
     return (
@@ -31,7 +29,7 @@ export default function Home() {
     );
   }
 
-  // Show landing page for unauthenticated users
+  // Landing page
   return (
     <main className="min-h-screen min-h-[100dvh] bg-[var(--background)]">
       {/* Hero Section */}
