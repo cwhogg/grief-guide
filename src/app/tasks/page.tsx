@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { TaskList } from "@/components/tasks/TaskList";
 import { useUser } from "@/hooks/useUser";
 import type { Task } from "@/lib/supabase/types";
+import { fetchTasksForProfile } from "@/lib/tasks/client";
+import { SAVE_FAILED_MESSAGE, applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
 
 export default function TasksPage() {
   const router = useRouter();
@@ -12,6 +14,7 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     initialize();
@@ -28,18 +31,13 @@ export default function TasksPage() {
 
   const fetchTasks = useCallback(async () => {
     try {
-      const response = await fetch("/api/tasks");
-      if (!response.ok) {
-        throw new Error("Failed to fetch tasks");
-      }
-      const data = await response.json();
-      setTasks(data.tasks);
+      setTasks(await fetchTasksForProfile(profile));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load tasks");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [profile]);
 
   useEffect(() => {
     if (user && profile?.onboarding_completed) {
@@ -51,34 +49,13 @@ export default function TasksPage() {
     taskId: string,
     updates: Partial<Task>
   ): Promise<void> => {
-    // Optimistic update
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === taskId ? { ...task, ...updates } : task
-      )
-    );
-
-    try {
-      const response = await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, ...updates }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to update task");
-      }
-
-      const data = await response.json();
-      // Update with server response
-      setTasks((prev) =>
-        prev.map((task) => (task.id === taskId ? data.task : task))
-      );
-    } catch (err) {
-      // Revert on error
-      fetchTasks();
-      setError(err instanceof Error ? err.message : "Failed to update task");
-    }
+    // Progress is saved in this browser (see src/lib/tasks/progress.ts)
+    const { progress, saved } = saveTaskProgress(taskId, {
+      status: updates.status,
+      notes: updates.notes,
+    });
+    setTasks((prev) => applyTaskProgress(prev, progress));
+    setSaveError(saved ? null : SAVE_FAILED_MESSAGE);
   };
 
   if (userLoading) {
@@ -133,6 +110,12 @@ export default function TasksPage() {
             >
               Try again
             </button>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="mb-6 p-4 bg-[var(--error)]/10 border border-[var(--error)]/30 rounded-[var(--radius-lg)] text-[var(--error)]">
+            {saveError}
           </div>
         )}
 
