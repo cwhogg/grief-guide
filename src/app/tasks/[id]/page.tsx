@@ -7,6 +7,8 @@ import { useUser } from "@/hooks/useUser";
 import { PaperworkWizard } from "@/components/tasks/PaperworkWizard";
 import type { Task } from "@/lib/supabase/types";
 import type { PaperworkGuide, WizardProgress } from "@/lib/paperwork/types";
+import { fetchTasksForProfile } from "@/lib/tasks/client";
+import { SAVE_FAILED_MESSAGE, applyTaskProgress, saveTaskProgress } from "@/lib/tasks/progress";
 
 // Import paperwork guides
 import socialSecurityGuide from "../../../../docs/knowledge/paperwork/social-security.json";
@@ -25,6 +27,7 @@ export default function TaskDetailPage() {
   const [task, setTask] = useState<Task | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [wizardProgress, setWizardProgress] = useState<WizardProgress | null>(null);
 
   useEffect(() => {
@@ -39,12 +42,8 @@ export default function TaskDetailPage() {
 
   const fetchTask = useCallback(async () => {
     try {
-      const response = await fetch("/api/tasks");
-      if (!response.ok) {
-        throw new Error("Failed to fetch tasks");
-      }
-      const data = await response.json();
-      const foundTask = data.tasks.find((t: Task) => t.id === taskId);
+      const tasks = await fetchTasksForProfile(profile);
+      const foundTask = tasks.find((t: Task) => t.id === taskId);
       if (!foundTask) {
         setError("Task not found");
       } else {
@@ -60,49 +59,29 @@ export default function TaskDetailPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [taskId]);
+  }, [taskId, profile]);
 
   useEffect(() => {
-    if (user) {
+    if (user && profile) {
       fetchTask();
     }
-  }, [user, fetchTask]);
+  }, [user, profile, fetchTask]);
 
   const handleTaskComplete = async () => {
-    try {
-      const response = await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, status: "completed" }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to update task");
-      }
-
-      router.push("/tasks");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to complete task");
+    const { progress, saved } = saveTaskProgress(taskId, { status: "completed" });
+    if (!saved) {
+      // Stay on the page so the message is seen; leaving would lose the change.
+      setTask((prev) => (prev ? applyTaskProgress([prev], progress)[0] : prev));
+      setSaveError(SAVE_FAILED_MESSAGE);
+      return;
     }
+    router.push("/tasks");
   };
 
   const handleStatusChange = async (status: Task["status"]) => {
-    try {
-      const response = await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, status }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to update task");
-      }
-
-      const data = await response.json();
-      setTask(data.task);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update task");
-    }
+    const { progress, saved } = saveTaskProgress(taskId, { status });
+    setTask((prev) => (prev ? applyTaskProgress([prev], progress)[0] : prev));
+    setSaveError(saved ? null : SAVE_FAILED_MESSAGE);
   };
 
   if (userLoading || isLoading) {
@@ -171,6 +150,14 @@ export default function TaskDetailPage() {
           </nav>
         </div>
       </header>
+
+      {saveError && (
+        <div className="max-w-4xl mx-auto px-5 pt-6">
+          <div className="p-4 bg-[var(--error)]/10 border border-[var(--error)]/30 rounded-[var(--radius-lg)] text-[var(--error)]">
+            {saveError}
+          </div>
+        </div>
+      )}
 
       {/* Main content */}
       <div className="max-w-4xl mx-auto px-5 py-8">

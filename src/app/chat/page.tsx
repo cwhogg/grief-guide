@@ -4,11 +4,15 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
+import { ViewSwitcher } from "@/components/navigation/ViewSwitcher";
 import { ChatTaskCard, parseMessageContent, generateContextualActions, MessageActions, type MessageAction } from "@/components/chat/ChatTaskCard";
 import { FuneralHomeSearch, parseFuneralHomeSearch } from "@/components/chat/FuneralHomeSearch";
 import { ChatInput, parseInputRequest } from "@/components/chat/ChatInput";
 import { PhoneButton, CallScriptCard, InteractiveChecklist, parseTaskFlowContent } from "@/components/chat/TaskFlowComponents";
 import type { Task, TaskStatus } from "@/lib/supabase/types";
+import { STORAGE_KEYS } from "@/lib/storage/local";
+import { fetchTasksForProfile } from "@/lib/tasks/client";
+import { saveTaskProgress } from "@/lib/tasks/progress";
 
 // Types
 interface Message {
@@ -30,7 +34,7 @@ const PROMPTS = {
     "What should I do first?",
     "I don't know where to start",
     "Tell me what to do next",
-    "I want help with my grief",
+    "What can wait until later?",
   ],
   task: [
     "Walk me through this",
@@ -38,15 +42,17 @@ const PROMPTS = {
     "I'm stuck on something",
     "I need a break",
   ],
+  // Shown while the user is taking a break from tasks. The last one contains
+  // "back to tasks", which detectModeSwitch uses to return to the task flow.
   emotional: [
-    "This is harder than I expected",
-    "I don't know how I'm supposed to feel",
-    "I think I'm ready to get back to practical stuff",
+    "This is a lot to handle",
+    "I'm not ready for tasks today",
+    "I'm ready to get back to tasks",
   ],
   general: [
     "What matters most right now?",
     "Help me with something specific",
-    "I just need to talk",
+    "I have a question",
   ],
   resources: [
     "Find a grief counselor",
@@ -55,11 +61,11 @@ const PROMPTS = {
   ],
 };
 
-const FIRST_VISIT_KEY = "grief-guide-chat-visited";
-const CHAT_STORAGE_KEY = "grief-guide-chat-state";
-const CACHE_VERSION_KEY = "grief-guide-cache-version";
+const FIRST_VISIT_KEY = STORAGE_KEYS.chatVisited;
+const CHAT_STORAGE_KEY = STORAGE_KEYS.chatState;
+const CACHE_VERSION_KEY = STORAGE_KEYS.cacheVersion;
 // Increment this when task structure changes to force cache clear
-const CURRENT_CACHE_VERSION = "14";
+const CURRENT_CACHE_VERSION = "15";
 
 // Parse suggested prompts from message content
 // Format: [prompts:Prompt 1|Prompt 2|Prompt 3]
@@ -178,6 +184,9 @@ export default function ChatPage() {
   const [conversationContext, setConversationContext] = useState<ConversationContext>("initial");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const lastMessageRef = useRef<HTMLDivElement>(null);
+  const streamingRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
   const hasGreeted = useRef(false);
@@ -246,24 +255,9 @@ export default function ChatPage() {
 
   const fetchTasks = async () => {
     try {
-      const params = new URLSearchParams();
-      if (profile?.grief_stage) params.append("grief_stage", profile.grief_stage);
-      if (profile?.user_role) params.append("user_role", profile.user_role);
-      if (profile?.state) params.append("state", profile.state);
-      if (profile?.knows_will_status) params.append("knows_will", profile.knows_will_status);
-      if (profile?.knows_trust_status) params.append("knows_trust", profile.knows_trust_status);
-      if (profile?.knows_property_status) params.append("knows_property", profile.knows_property_status);
-      if (profile?.knows_accounts_status) params.append("knows_accounts", profile.knows_accounts_status);
-      if (profile?.knows_insurance_status) params.append("knows_insurance", profile.knows_insurance_status);
-
-      const response = await fetch(`/api/tasks?${params}`);
-      if (response.ok) {
-        const data = await response.json();
-        setTasks(data.tasks || []);
-        const map = new Map<string, Task>();
-        (data.tasks || []).forEach((task: Task) => map.set(task.id, task));
-        setTaskMap(map);
-      }
+      const loadedTasks = await fetchTasksForProfile(profile);
+      setTasks(loadedTasks);
+      setTaskMap(new Map(loadedTasks.map((task) => [task.id, task])));
     } catch (error) {
       console.error("Failed to fetch tasks:", error);
     }
@@ -281,16 +275,9 @@ export default function ChatPage() {
       return newMap;
     });
 
-    // Persist to API
-    try {
-      await fetch("/api/tasks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, status }),
-      });
-    } catch (error) {
-      console.error("Failed to update task status:", error);
-    }
+    // Persist in this browser so it survives reloads. The chat has no error
+    // banner, so a refused save is only logged (inside saveTaskProgress).
+    saveTaskProgress(taskId, { status });
   };
 
   const handleTellMeMore = (task: Task) => {
@@ -341,9 +328,37 @@ export default function ChatPage() {
     }
   }, [profile, messages.length]);
 
+  // When a message is added: show an answer from its first line, and follow
+  // the bottom for the user's own message. Scrolling every answer to the very
+  // bottom hides the start of anything taller than the screen.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent]);
+    const last = messages[messages.length - 1];
+    if (!last) return;
+    if (last.role !== "assistant") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    const element = lastMessageRef.current;
+    const container = scrollContainerRef.current;
+    if (!element || !container) return;
+    // Only bring the answer up into view. If its first line is already above
+    // the top edge, the reader has scrolled into it: leave them there.
+    if (element.getBoundingClientRect().top > container.getBoundingClientRect().top) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [messages]);
+
+  // While an answer streams in, follow it only until it fills the screen, so
+  // its first lines stay visible.
+  useEffect(() => {
+    if (!streamingContent) return;
+    const container = scrollContainerRef.current;
+    const bubble = streamingRef.current;
+    if (!container || !bubble) return;
+    if (bubble.offsetHeight < container.clientHeight - 48) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [streamingContent]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -391,8 +406,8 @@ export default function ChatPage() {
       id: crypto.randomUUID(),
       role: "assistant",
       content: newMode === "therapist"
-        ? "I'm here. Take your time."
-        : "Okay, I'm here when you need to talk. Let's look at what's next.",
+        ? "Okay. The tasks can wait. Take whatever time you need."
+        : "Okay. Let's look at what's next.",
       timestamp: new Date(),
       suggestedPrompts: newMode === "therapist" ? PROMPTS.emotional : PROMPTS.task,
     };
@@ -452,6 +467,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           message: messageText,
           history: historyRef.current,
+          profile,
         }),
       });
 
@@ -542,7 +558,22 @@ export default function ChatPage() {
       setIsStreaming(false);
       setStreamingContent("");
     }
-  }, [mode, isStreaming, detectModeSwitch, switchMode, generateSuggestedPrompts]);
+  }, [mode, isStreaming, profile, detectModeSwitch, switchMode, generateSuggestedPrompts]);
+
+  // Arriving from the task list's "Walk me through it" link: /chat?task=<id>.
+  const askedFromTaskLink = useRef(false);
+  useEffect(() => {
+    if (askedFromTaskLink.current || !isReady || taskMap.size === 0) return;
+    const taskId = new URLSearchParams(window.location.search).get("task");
+    if (!taskId) return;
+    askedFromTaskLink.current = true;
+    // Drop the parameter so a reload does not ask again.
+    window.history.replaceState(null, "", "/chat");
+    const task = taskMap.get(taskId);
+    if (task) {
+      handleSendMessage(`Tell me more about "${task.title}"`);
+    }
+  }, [isReady, taskMap, handleSendMessage]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -630,7 +661,7 @@ export default function ChatPage() {
       const responseMessage: Message = {
         id: crypto.randomUUID(),
         role: "assistant",
-        content: "That's okay. I'm here whenever you need me. You can ask me anything, or just let me know when you're ready to look at what needs to be done.",
+        content: "That's okay. Ask me anything whenever you like, or tell me when you want to look at what needs to be done.",
         timestamp: new Date(),
         suggestedPrompts: PROMPTS.initial,
       };
@@ -664,14 +695,16 @@ export default function ChatPage() {
   const currentPrompts = lastAssistantMessage?.suggestedPrompts || PROMPTS[conversationContext];
 
   const isTherapistMode = mode === "therapist";
+  // Only the greeting so far: starting over would change nothing on screen.
+  const isFreshConversation = messages.length <= 1;
 
   return (
     <div className={`h-screen h-[100dvh] flex flex-col bg-[var(--background)] ${isTherapistMode ? "therapist-mode" : ""}`}>
       {/* Header */}
       <header className={`bg-white border-b ${isTherapistMode ? "border-[var(--purple-light)]" : "border-[var(--gray-200)]"} px-5 py-3 safe-area-top`}>
-        <div className="flex items-center justify-between max-w-3xl mx-auto">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isTherapistMode ? "bg-[var(--purple-light)]" : "bg-[var(--primary-100)]"}`}>
+        <div className="flex items-center justify-between gap-3 max-w-3xl mx-auto">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${isTherapistMode ? "bg-[var(--purple-light)]" : "bg-[var(--primary-100)]"}`}>
               {isTherapistMode ? (
                 <svg className="w-5 h-5 text-[var(--purple-main)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
@@ -682,13 +715,16 @@ export default function ChatPage() {
                 </svg>
               )}
             </div>
-            <div>
-              <h1 className="font-semibold text-[var(--foreground)]">Grief Guide</h1>
-              <p className="text-xs text-[var(--foreground-muted)]">
-                {isTherapistMode ? "Emotional support" : "Here to help"}
+            <div className="min-w-0">
+              <h1 className="font-semibold text-[var(--foreground)] truncate">Grief Guide</h1>
+              <p className="text-xs text-[var(--foreground-muted)] truncate">
+                {isTherapistMode ? "Taking a break" : "Here to help"}
               </p>
             </div>
           </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+          <ViewSwitcher current="chat" />
 
           {/* Menu button */}
           <div className="relative">
@@ -754,11 +790,22 @@ export default function ChatPage() {
 
                 <div className="border-t border-[var(--gray-100)] my-2" />
 
-                <button onClick={handleStartNewConversation} className="menu-item w-full text-left">
+                <button
+                  onClick={handleStartNewConversation}
+                  disabled={isFreshConversation}
+                  className="menu-item w-full text-left disabled:opacity-60 disabled:cursor-default"
+                >
                   <svg className="w-5 h-5 text-[var(--foreground-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                   </svg>
-                  <span>Start new conversation</span>
+                  <div>
+                    <span>Start new conversation</span>
+                    <p className="text-xs text-[var(--foreground-muted)]">
+                      {isFreshConversation
+                        ? "This conversation is already new"
+                        : "Clears this chat. Your tasks and answers stay."}
+                    </p>
+                  </div>
                 </button>
 
                 <Link href="/settings" className="menu-item text-[var(--foreground-muted)]">
@@ -771,6 +818,7 @@ export default function ChatPage() {
               </div>
             )}
           </div>
+          </div>
         </div>
       </header>
 
@@ -778,59 +826,67 @@ export default function ChatPage() {
       {isTherapistMode && (
         <div className="bg-gradient-to-r from-[var(--purple-light)]/30 to-[var(--purple-light)]/10 border-b border-[var(--purple-light)] px-5 py-2.5">
           <p className="text-sm text-[var(--purple-main)] text-center font-medium">
-            Sometimes you just need to talk.
+            The tasks can wait. Pick them back up whenever you&apos;re ready.
           </p>
-        </div>
-      )}
-
-      {/* First-time guidance hint */}
-      {showFirstTimeHint && (
-        <div className="mx-5 mt-4 max-w-3xl md:mx-auto p-4 bg-[var(--primary-50)] border border-[var(--primary-200)] rounded-[var(--radius-lg)] animate-slide-up">
-          <p className="text-sm text-[var(--foreground)] leading-relaxed">
-            You can ask me about what needs to be done, get help with specific tasks, or just talk when things feel heavy. I'm here for all of it.
-          </p>
-          <button
-            onClick={dismissFirstTimeHint}
-            className="mt-3 text-sm font-medium text-[var(--primary-600)] hover:text-[var(--primary-700)] transition-colors"
-          >
-            Got it
-          </button>
         </div>
       )}
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-5 py-6">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-5 py-6">
         <div className="max-w-3xl mx-auto space-y-4">
+        {/* First-time guidance hint. It is the first item in the feed, so it
+            scrolls away with the conversation instead of covering it. */}
+        {showFirstTimeHint && (
+          <div className="p-4 bg-[var(--primary-50)] border border-[var(--primary-200)] rounded-[var(--radius-lg)] animate-slide-up">
+            <p className="text-sm text-[var(--foreground)] leading-relaxed">
+              Ask anything here: what to do next, how a task works, or what something means. Your full list is under Tasks at the top.
+            </p>
+            <button
+              onClick={dismissFirstTimeHint}
+              className="mt-3 text-sm font-medium text-[var(--primary-600)] hover:text-[var(--primary-700)] transition-colors"
+            >
+              Got it
+            </button>
+          </div>
+        )}
+
         {messages.map((message, index) => (
-          <MessageBubble
+          <div
             key={message.id}
-            message={message}
-            mode={mode}
-            taskMap={taskMap}
-            onTaskStatusChange={handleTaskStatusChange}
-            onTellMeMore={handleTellMeMore}
-            onSendMessage={handleSendMessage}
-            onWalkthroughResponse={handleWalkthroughResponse}
-            isLastMessage={index === messages.length - 1 && !isStreaming}
-          />
+            ref={index === messages.length - 1 ? lastMessageRef : undefined}
+            className="scroll-mt-3"
+          >
+            <MessageBubble
+              message={message}
+              mode={mode}
+              taskMap={taskMap}
+              onTaskStatusChange={handleTaskStatusChange}
+              onTellMeMore={handleTellMeMore}
+              onSendMessage={handleSendMessage}
+              onWalkthroughResponse={handleWalkthroughResponse}
+              isLastMessage={index === messages.length - 1 && !isStreaming}
+            />
+          </div>
         ))}
 
         {/* Streaming message */}
         {isStreaming && streamingContent && (
-          <MessageBubble
-            message={{
-              id: "streaming",
-              role: "assistant",
-              content: streamingContent,
-              timestamp: new Date(),
-            }}
-            mode={mode}
-            taskMap={taskMap}
-            onTaskStatusChange={handleTaskStatusChange}
-            onTellMeMore={handleTellMeMore}
-            onSendMessage={handleSendMessage}
-            isStreaming
-          />
+          <div ref={streamingRef}>
+            <MessageBubble
+              message={{
+                id: "streaming",
+                role: "assistant",
+                content: streamingContent,
+                timestamp: new Date(),
+              }}
+              mode={mode}
+              taskMap={taskMap}
+              onTaskStatusChange={handleTaskStatusChange}
+              onTellMeMore={handleTellMeMore}
+              onSendMessage={handleSendMessage}
+              isStreaming
+            />
+          </div>
         )}
 
         {/* Typing indicator */}
@@ -882,7 +938,7 @@ export default function ChatPage() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={isTherapistMode ? "Share what's on your mind..." : "Ask me anything..."}
+                placeholder={isTherapistMode ? "Ask or say anything..." : "Ask me anything..."}
                 disabled={isStreaming}
                 rows={1}
                 className={`input resize-none ${

@@ -4,19 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
 import type { GriefStage, KnowledgeStatus } from "@/lib/supabase/types";
-
-const US_STATES = [
-  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
-  "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii", "Idaho",
-  "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana",
-  "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
-  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada",
-  "New Hampshire", "New Jersey", "New Mexico", "New York",
-  "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
-  "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota",
-  "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington",
-  "West Virginia", "Wisconsin", "Wyoming", "District of Columbia",
-];
+import { US_STATES } from "@/lib/profile/us-states";
 
 // Test account: Chris lost parent Terry, surviving parent is Gloria
 const TEST_ACCOUNT_BASE = {
@@ -332,7 +320,9 @@ export function OnboardingChat() {
 
                 <div>
                   <label className="block text-sm font-medium text-[var(--gray-700)] mb-2">
-                    What state are you in?
+                    {griefStage === "anticipating"
+                      ? "What state does your parent live in?"
+                      : "What state did your parent live in?"}
                   </label>
                   <select
                     value={state}
@@ -344,7 +334,7 @@ export function OnboardingChat() {
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
-                  <p className="text-xs text-[var(--gray-500)] mt-2">Laws vary by state, so this helps us give better guidance.</p>
+                  <p className="text-xs text-[var(--gray-500)] mt-2">Estate rules follow your parent&apos;s home state, not yours, so this helps us give better guidance.</p>
                 </div>
               </div>
 
