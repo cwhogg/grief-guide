@@ -52,6 +52,7 @@ export default function GuideChatPage() {
             message,
             conversationId,
             history: historyRef.current,
+            profile,
           }),
         });
 
@@ -71,7 +72,7 @@ export default function GuideChatPage() {
         return null;
       }
     },
-    [conversationId]
+    [conversationId, profile]
   );
 
   const handleMessagesChange = useCallback((newMessages: Message[]) => {

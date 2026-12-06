@@ -62,6 +62,7 @@ export default function TherapistChatPage() {
             message,
             conversationId,
             history: historyRef.current,
+            profile,
           }),
         });
 
@@ -81,7 +82,7 @@ export default function TherapistChatPage() {
         return null;
       }
     },
-    [conversationId]
+    [conversationId, profile]
   );
 
   const handleMessagesChange = useCallback((newMessages: Message[]) => {

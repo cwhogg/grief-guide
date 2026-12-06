@@ -453,6 +453,7 @@ export default function ChatPage() {
         body: JSON.stringify({
           message: messageText,
           history: historyRef.current,
+          profile,
         }),
       });
 
@@ -543,7 +544,7 @@ export default function ChatPage() {
       setIsStreaming(false);
       setStreamingContent("");
     }
-  }, [mode, isStreaming, detectModeSwitch, switchMode, generateSuggestedPrompts]);
+  }, [mode, isStreaming, profile, detectModeSwitch, switchMode, generateSuggestedPrompts]);
 
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
